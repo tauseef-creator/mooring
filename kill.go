@@ -180,11 +180,12 @@ func (t target) stop(timeout time.Duration) (string, error) {
 		return pids, nil
 	}
 
-	// Pin each PID with a process handle before re-checking the port. On
-	// Linux the handle is a pidfd: signals go to that process identity, so a
-	// numeric PID reused by an unrelated process after this point is never
-	// hit. Opening the handle after the re-check would pin the new occupant
-	// instead.
+	// Pin each PID with a process handle before re-checking the port, since
+	// opening the handle after the re-check could pin a new occupant of a
+	// reused PID. On Linux 5.3+ the handle is a pidfd, so signals go to that
+	// process identity. Where pidfd_open is unavailable (older kernels, or a
+	// seccomp profile that blocks it), Go falls back to the numeric PID, and
+	// a reuse between the re-check and the signal is still possible.
 	procs, err := pinProcesses(t.pids)
 	if err != nil {
 		return "", err
@@ -221,7 +222,8 @@ func (t target) stop(timeout time.Duration) (string, error) {
 	return fmt.Sprintf("Stopped %s on port %d", t.what, t.port), nil
 }
 
-// pinProcesses opens a handle for each PID. On Linux 5.3+ this is a pidfd.
+// pinProcesses opens a handle for each PID. On Linux 5.3+ this is a pidfd;
+// otherwise it holds only the numeric PID.
 func pinProcesses(pids []int) ([]*os.Process, error) {
 	procs := make([]*os.Process, 0, len(pids))
 	for _, pid := range pids {
