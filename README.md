@@ -70,6 +70,13 @@ PORT  PID    USER  COMMAND          PROJECT        AGENT           UPTIME  ADDRE
 
 `mooring list --orphaned` shows only the servers whose agent session has ended.
 
+`mooring list --json` prints the same data for scripts and agents, including each agent's session ID and state. An agent can use it to check whether its project already has a server running before starting another:
+
+```
+$ mooring list --json | jq -r '.[] | select(.project == "shop-frontend") | .port'
+3000
+```
+
 In a terminal, the table shrinks to fit the window. When piped, as in `mooring list | grep docker`, lines keep their full length. Running `mooring` with piped output prints this table too.
 
 ### Free a port

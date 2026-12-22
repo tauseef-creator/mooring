@@ -79,6 +79,8 @@ type row struct {
 	Listen string // addresses with the port, such as "0.0.0.0:80, [::]:80"
 	Addrs  []netip.Addr
 
+	Started time.Time // zero if unknown
+
 	// Session is the AI agent session behind Agent, nil if none.
 	Session *ports.Agent
 
@@ -123,6 +125,7 @@ func buildRows(snap snapshot, now time.Time) (rows []row, hidden bool) {
 			listen[i] = netip.AddrPortFrom(a, l.Port).String()
 		}
 		r.Listen = strings.Join(listen, ", ")
+		r.Started = started
 		r.Uptime = "-"
 		if !started.IsZero() {
 			r.Uptime = humanDuration(now.Sub(started))

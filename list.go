@@ -27,6 +27,7 @@ Flags:
 func runList(args []string) int {
 	flags := flag.NewFlagSet("list", flag.ContinueOnError)
 	orphaned := flags.Bool("orphaned", false, "only show servers left behind by an AI agent session that has ended")
+	asJSON := flags.Bool("json", false, "print JSON instead of a table")
 	flags.Usage = func() {
 		fmt.Fprint(flags.Output(), listUsage)
 		flags.PrintDefaults()
@@ -55,7 +56,14 @@ func runList(args []string) int {
 	if *orphaned {
 		rows = orphanedRows(rows)
 	}
-	printTable(os.Stdout, rows, terminalWidth(os.Stdout))
+	if *asJSON {
+		if err := printJSON(os.Stdout, rows); err != nil {
+			errorf("%v", err)
+			return 1
+		}
+	} else {
+		printTable(os.Stdout, rows, terminalWidth(os.Stdout))
+	}
 
 	if hidden && os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, "\n"+hiddenHint)
