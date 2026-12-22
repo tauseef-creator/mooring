@@ -22,7 +22,7 @@ const usage = `mooring: see what's running on your ports
 
 Usage:
   mooring                      browse ports interactively (prints a table when piped)
-  mooring list                 print a table of listening ports
+  mooring list [flags]         print a table of listening ports (see mooring list -h)
   mooring kill [flags] <port>  stop whatever is using a port (see mooring kill -h)
   mooring version              print the version
 
@@ -71,7 +71,7 @@ func run(args []string) int {
 		if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
 			return runTUI()
 		}
-		return runList()
+		return runList(nil)
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -81,7 +81,7 @@ func run(args []string) int {
 		fmt.Println("mooring", versionString())
 		return 0
 	case "list":
-		return runList()
+		return runList(args[1:])
 	case "kill":
 		return runKill(args[1:])
 	default:

@@ -154,3 +154,14 @@ func agentLabel(a *ports.Agent) string {
 		return a.Name
 	}
 }
+
+// orphanedRows returns the rows left behind by an agent session that ended.
+func orphanedRows(rows []row) []row {
+	var out []row
+	for _, r := range rows {
+		if r.Session != nil && r.Session.State == ports.AgentEnded {
+			out = append(out, r)
+		}
+	}
+	return out
+}

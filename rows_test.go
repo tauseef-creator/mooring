@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/tauseef-creator/mooring/internal/containers"
@@ -27,5 +28,9 @@ func TestAgentColumn(t *testing.T) {
 		if got := r.cells()[agentColumn]; got != want[i] {
 			t.Errorf("port %d: AGENT = %q, want %q", r.Port, got, want[i])
 		}
+	}
+	// Unknown and running sessions, and containers, are not orphans.
+	if got := portsOf(orphanedRows(rows)); !slices.Equal(got, []uint16{3000}) {
+		t.Errorf("orphaned ports = %v, want [3000]", got)
 	}
 }

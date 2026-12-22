@@ -26,6 +26,14 @@ func printLines(t *testing.T, width int) []string {
 	return strings.Split(strings.TrimSuffix(b.String(), "\n"), "\n")
 }
 
+func TestListUsageErrors(t *testing.T) {
+	for _, args := range [][]string{{"-nope"}, {"3000"}} {
+		if code := runList(args); code != 2 {
+			t.Errorf("runList(%q) = %d, want 2", args, code)
+		}
+	}
+}
+
 func TestPrintTableUnlimited(t *testing.T) {
 	lines := printLines(t, 0)
 	if len(lines) != 4 {

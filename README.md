@@ -68,6 +68,8 @@ PORT  PID    USER  COMMAND          PROJECT        AGENT           UPTIME  ADDRE
 8000  52110  dev   python3 -m htt…  ~/Downloads    codex           5m      0.0.0.0
 ```
 
+`mooring list --orphaned` shows only the servers whose agent session has ended.
+
 In a terminal, the table shrinks to fit the window. When piped, as in `mooring list | grep docker`, lines keep their full length. Running `mooring` with piped output prints this table too.
 
 ### Free a port
