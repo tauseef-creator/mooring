@@ -119,6 +119,8 @@ Coding agents set environment variables on the commands they run, and child proc
 | OpenCode    | `OPENCODE`        | no                           |
 | Others      | `AI_AGENT`        | no                           |
 
+Claude Code is tested with the real tool. The others follow their published variables but have only been tested with simulated ones, so please [open an issue](https://github.com/tauseef-creator/mooring/issues) if one is not detected.
+
 "Ended" means the agent process that started the server has exited. Mooring says so only when it is certain. If the PID belongs to another PID namespace, or a second agent is involved, the state is unknown.
 
 ## Limitations
