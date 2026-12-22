@@ -14,6 +14,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/tauseef-creator/mooring/internal/ports"
 )
 
 // refreshInterval is how often the TUI rescans ports.
@@ -31,7 +33,7 @@ const (
 	footerLines = 2 // blank line and the help line
 	cellPadding = 2 // the table pads each cell with a space on both sides
 
-	detailsLines  = 6 // details panel: 4 lines of content plus its border
+	detailsLines  = 7 // details panel: 5 lines of content plus its border
 	panelChrome   = 4 // horizontal space the panel's border and padding take
 	minTableLines = 5 // hide the details panel rather than shrink the table below this
 )
@@ -93,7 +95,7 @@ type model struct {
 	filtering bool // the filter input has focus
 
 	snap     snapshot // the last scan, used to work out what k stops
-	confirm  *target  // waiting for y/n before stopping this
+	confirm  []target // waiting for y/n before stopping these
 	stopping bool     // a kill is running in the background
 
 	status    string // outcome of the last action, shown in the footer
@@ -173,6 +175,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, scanCmd
 		case "k":
 			return m.startKill()
+		case "x":
+			return m.startClean()
 		case "o":
 			if r, ok := m.selected(); ok {
 				return m, openCmd(localURL(r))
@@ -237,14 +241,52 @@ func (m model) startKill() (tea.Model, tea.Cmd) {
 	if err != nil {
 		return m, m.setStatus("", err)
 	}
-	m.confirm = &t
+	m.confirm = []target{t}
 	return m, nil
 }
 
-// updateConfirm handles the answer to the kill prompt: y stops the target,
+// startClean asks to confirm stopping every server left behind by an ended
+// agent session, including ones the filter hides.
+func (m model) startClean() (tea.Model, tea.Cmd) {
+	if m.stopping {
+		return m, m.setStatus("", errors.New("still stopping the previous port"))
+	}
+	targets := orphanTargets(m.snap)
+	if len(targets) == 0 {
+		return m, m.setStatus("No servers left behind by ended agent sessions", nil)
+	}
+	m.confirm = targets
+	return m, nil
+}
+
+// stopQuestion asks to confirm stopping targets.
+func stopQuestion(targets []target) string {
+	if len(targets) == 1 {
+		return targets[0].question()
+	}
+	portList := make([]string, len(targets))
+	for i, t := range targets {
+		portList[i] = strconv.Itoa(int(t.port))
+	}
+	return fmt.Sprintf("Stop %d servers left by ended agents, on ports %s?", len(targets), strings.Join(portList, ", "))
+}
+
+// stopTargets stops targets and sums up the outcome in one line.
+func stopTargets(targets []target) (string, error) {
+	msgs, errs := stopAll(targets, defaultKillTimeout)
+	if err := errors.Join(errs...); err != nil {
+		return "", errors.New(strings.ReplaceAll(err.Error(), "\n", "; "))
+	}
+	if len(msgs) == 1 {
+		return msgs[0], nil
+	}
+	return "Stopped " + plural(len(msgs), "server"), nil
+}
+
+// updateConfirm handles the answer to the kill prompt: y stops the targets,
 // any other key cancels.
 func (m model) updateConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	t := *m.confirm
+	targets := m.confirm
 	m.confirm = nil
 	switch msg.String() {
 	case "ctrl+c":
@@ -252,13 +294,20 @@ func (m model) updateConfirm(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "y", "Y":
 		m.stopping = true
 		m.statusID++ // a stop can outlast the status timeout, so do not expire this one
-		m.status, m.statusErr = "Stopping "+t.what+"…", false
+		m.status, m.statusErr = "Stopping "+stoppingWhat(targets)+"…", false
 		return m, func() tea.Msg {
-			text, err := t.stop(defaultKillTimeout)
+			text, err := stopTargets(targets)
 			return stopDoneMsg{text: text, err: err}
 		}
 	}
 	return m, m.setStatus("Cancelled", nil)
+}
+
+func stoppingWhat(targets []target) string {
+	if len(targets) == 1 {
+		return targets[0].what
+	}
+	return plural(len(targets), "server")
 }
 
 // setStatus shows text, or err when set, in the footer for statusDuration.
@@ -400,6 +449,7 @@ func (m model) detailsView() string {
 		title,
 		dimStyle.Render("path    ") + cmp.Or(r.Dir, "-"),
 		dimStyle.Render("branch  ") + cmp.Or(r.Branch, "-"),
+		dimStyle.Render("agent   ") + agentDetails(r.Session),
 		dimStyle.Render("listen  ") + r.Listen,
 	}
 	clip := lipgloss.NewStyle().MaxWidth(m.width - panelChrome)
@@ -407,6 +457,18 @@ func (m model) detailsView() string {
 		lines[i] = clip.Render(l)
 	}
 	return panelStyle.Width(m.width).Render(strings.Join(lines, "\n"))
+}
+
+// agentDetails describes an agent session for the details panel.
+func agentDetails(a *ports.Agent) string {
+	if a == nil {
+		return "-"
+	}
+	s := a.Name + ", session"
+	if a.Session != "" {
+		s += " " + a.Session
+	}
+	return s + " (" + string(a.State) + ")"
 }
 
 // columns sizes each column to its widest cell. When the total is wider than
@@ -457,7 +519,7 @@ func (m model) View() tea.View {
 	var footer string
 	switch {
 	case m.confirm != nil:
-		footer = warningStyle.Render(m.confirm.question() + "  y/n")
+		footer = warningStyle.Render(stopQuestion(m.confirm) + "  y/n")
 	case m.status != "" && m.statusErr:
 		footer = errorStyle.Render(m.status)
 	case m.status != "":
@@ -488,9 +550,9 @@ func (m model) help() string {
 	case m.filtering:
 		return "type to filter   ↑/↓ move   enter done   esc clear"
 	case m.filter.Value() != "":
-		return "↑/↓ move   / edit filter   esc clear filter   k kill   o open   c copy URL   q quit"
+		return "↑/↓ move   / edit filter   esc clear filter   k kill   x clean   o open   c copy URL   q quit"
 	default:
-		return "↑/↓ move   / filter   k kill   o open   c copy URL   r refresh   q quit"
+		return "↑/↓ move   / filter   k kill   x clean   o open   c copy URL   r refresh   q quit"
 	}
 }
 

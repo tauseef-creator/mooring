@@ -43,6 +43,7 @@ type Listener struct {
 	// The fields below are best effort and empty when unknown.
 	Cwd     string    // working directory of the process
 	Started time.Time // when the process started
+	Agent   *Agent    // the AI agent session that started it, nil if none
 }
 
 // socket is one listening row of a procfs TCP table.
@@ -85,6 +86,7 @@ func List(procfs fs.FS) ([]Listener, error) {
 			l.Cwd, _ = fs.ReadLink(procfs, path.Join(strconv.Itoa(l.PID), "cwd"))
 			if clkErr == nil {
 				l.Started = clk.started(procfs, l.PID)
+				l.Agent = agentFor(procfs, clk, l.PID, l.Started)
 			}
 		}
 		ls = append(ls, l)

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -12,10 +14,35 @@ import (
 )
 
 // listGap is the space between columns in the plain table.
-const listGap = 3
+const listGap = 2
+
+const listUsage = `Usage: mooring list [flags]
+
+Prints a table of listening ports.
+
+Flags:
+`
 
 // runList prints a table of listening ports.
-func runList() int {
+func runList(args []string) int {
+	flags := flag.NewFlagSet("list", flag.ContinueOnError)
+	orphaned := flags.Bool("orphaned", false, "only show servers left behind by an AI agent session that has ended")
+	asJSON := flags.Bool("json", false, "print JSON instead of a table")
+	flags.Usage = func() {
+		fmt.Fprint(flags.Output(), listUsage)
+		flags.PrintDefaults()
+	}
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if flags.NArg() > 0 {
+		errorf("unexpected argument %q", flags.Arg(0))
+		return 2
+	}
+
 	snap, err := scan()
 	if err != nil {
 		errorf("%v", err)
@@ -26,7 +53,17 @@ func runList() int {
 	}
 
 	rows, hidden := buildRows(snap, time.Now())
-	printTable(os.Stdout, rows, terminalWidth(os.Stdout))
+	if *orphaned {
+		rows = orphanedRows(rows)
+	}
+	if *asJSON {
+		if err := printJSON(os.Stdout, rows); err != nil {
+			errorf("%v", err)
+			return 1
+		}
+	} else {
+		printTable(os.Stdout, rows, terminalWidth(os.Stdout))
+	}
 
 	if hidden && os.Geteuid() != 0 {
 		fmt.Fprintln(os.Stderr, "\n"+hiddenHint)

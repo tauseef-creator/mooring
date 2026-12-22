@@ -149,6 +149,7 @@ func detailsModel(t *testing.T, width, height int, l ports.Listener, c *containe
 func TestDetailsPanel(t *testing.T) {
 	process := ports.Listener{
 		Port: 3000, PID: 4321, Command: "npm run dev", Cwd: "/shop/apps/web",
+		Agent: &ports.Agent{Name: "claude", Session: "s1", PID: 9, State: ports.AgentEnded},
 		Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1")},
 	}
 	hidden := ports.Listener{Port: 53, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.53")}}
@@ -165,13 +166,13 @@ func TestDetailsPanel(t *testing.T) {
 	}{
 		{"process", process, nil, []string{
 			"npm run dev", "(PID 4321, user", "path    /shop/apps/web",
-			"branch  main", "listen  127.0.0.1:3000, [::1]:3000",
+			"branch  main", "agent   claude, session s1 (ended)", "claude (ended)", "listen  127.0.0.1:3000, [::1]:3000",
 		}},
 		{"container", hidden, container, []string{
 			"docker container api", "(image api:dev, id 0123456789ab)", "path    /shop", "branch  main",
 		}},
 		{"hidden owner", hidden, nil, []string{
-			"Process of user", "run with sudo", "path    -", "branch  -", "listen  127.0.0.53:53",
+			"Process of user", "run with sudo", "path    -", "branch  -", "agent   -", "listen  127.0.0.53:53",
 		}},
 	}
 	for _, tt := range tests {
@@ -226,5 +227,40 @@ func TestViewStates(t *testing.T) {
 		if !strings.Contains(v, want) {
 			t.Errorf("view is missing %q", want)
 		}
+	}
+}
+
+func TestCleanKey(t *testing.T) {
+	m := newModel()
+	m, _ = update(t, m, tea.WindowSizeMsg{Width: 120, Height: 30})
+	snap := testSnapshot(3000, 4000, 5000)
+	m, _ = update(t, m, scanMsg{snap: snap})
+
+	m, _ = update(t, m, keyPress("x"))
+	if m.confirm != nil || !strings.Contains(m.status, "No servers left behind") {
+		t.Fatalf("with no orphans: confirm = %v, status = %q", m.confirm, m.status)
+	}
+
+	snap.listeners[0].Agent = &ports.Agent{Name: "claude", State: ports.AgentEnded}
+	snap.listeners[1].Agent = &ports.Agent{Name: "claude", State: ports.AgentRunning}
+	snap.listeners[2].Agent = &ports.Agent{Name: "claude", State: ports.AgentEnded}
+	m, _ = update(t, m, scanMsg{snap: snap})
+	m, _ = update(t, m, keyPress("x"))
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "Stop 2 servers left by ended agents, on ports 3000, 5000?  y/n") {
+		t.Errorf("prompt does not name the ports: %q", v[strings.LastIndex(v, "\n")+1:])
+	}
+
+	m, _ = update(t, m, keyPress("n"))
+	if m.confirm != nil || m.stopping {
+		t.Error("n did not cancel")
+	}
+}
+
+func TestStopTargetsReportsEveryFailure(t *testing.T) {
+	t.Setenv("HOST_PROC", t.TempDir()) // no socket tables, so every stop fails
+	me := os.Getpid()
+	_, err := stopTargets([]target{{port: 1, pids: []int{me}}, {port: 2, pids: []int{me}}})
+	if err == nil || strings.Contains(err.Error(), "\n") || strings.Count(err.Error(), "net/tcp") != 2 {
+		t.Errorf("err = %v, want both failures on one line", err)
 	}
 }

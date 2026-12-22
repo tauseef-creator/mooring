@@ -11,23 +11,25 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tauseef-creator/mooring/internal/containers"
+	"github.com/tauseef-creator/mooring/internal/ports"
 	"github.com/tauseef-creator/mooring/internal/project"
 )
 
 // columnTitles are the headers shared by the table and the TUI, in the
 // order of row.cells.
-var columnTitles = []string{"PORT", "PID", "USER", "COMMAND", "PROJECT", "UPTIME", "ADDRESS"}
+var columnTitles = []string{"PORT", "PID", "USER", "COMMAND", "PROJECT", "AGENT", "UPTIME", "ADDRESS"}
 
 // Indexes into columnTitles and row.cells.
 const (
 	commandColumn = 3
 	projectColumn = 4
-	addressColumn = 6
+	agentColumn   = 5
+	addressColumn = 7
 )
 
 // shrinkOrder lists the columns that give up width, first to last, when the
 // terminal is too narrow.
-var shrinkOrder = []int{commandColumn, projectColumn, addressColumn}
+var shrinkOrder = []int{commandColumn, projectColumn, addressColumn, agentColumn}
 
 // minFlexWidth is the narrowest a column in shrinkOrder may become.
 const minFlexWidth = 8
@@ -67,6 +69,7 @@ type row struct {
 	User    string
 	Command string
 	Project string
+	Agent   string // AI agent session that started it, "-" if none
 	Uptime  string
 	Address string
 
@@ -76,12 +79,17 @@ type row struct {
 	Listen string // addresses with the port, such as "0.0.0.0:80, [::]:80"
 	Addrs  []netip.Addr
 
+	Started time.Time // zero if unknown
+
+	// Session is the AI agent session behind Agent, nil if none.
+	Session *ports.Agent
+
 	// Container is set when a container publishes the port.
 	Container *containers.Container
 }
 
 func (r row) cells() []string {
-	return []string{strconv.Itoa(int(r.Port)), r.PID, r.User, r.Command, r.Project, r.Uptime, r.Address}
+	return []string{strconv.Itoa(int(r.Port)), r.PID, r.User, r.Command, r.Project, r.Agent, r.Uptime, r.Address}
 }
 
 // buildRows turns a snapshot into display rows. hidden reports whether some
@@ -106,6 +114,8 @@ func buildRows(snap snapshot, now time.Time) (rows []row, hidden bool) {
 		}
 		r.Command = cmp.Or(command, "-")
 		r.Project = cmp.Or(project.Describe(rootfs, dir, home), "-")
+		r.Session = agentOf(snap, l)
+		r.Agent = agentLabel(r.Session)
 		r.Dir = dir
 		if root, ok := project.Root(rootfs, dir); ok && dir != "" {
 			r.Branch, _ = project.Branch(rootfs, root)
@@ -115,6 +125,7 @@ func buildRows(snap snapshot, now time.Time) (rows []row, hidden bool) {
 			listen[i] = netip.AddrPortFrom(a, l.Port).String()
 		}
 		r.Listen = strings.Join(listen, ", ")
+		r.Started = started
 		r.Uptime = "-"
 		if !started.IsZero() {
 			r.Uptime = humanDuration(now.Sub(started))
@@ -122,4 +133,38 @@ func buildRows(snap snapshot, now time.Time) (rows []row, hidden bool) {
 		rows = append(rows, r)
 	}
 	return rows, hidden
+}
+
+// agentOf returns the AI agent session that started l, or nil. Containers have
+// none, even when an agent created them: they are meant to outlive the command
+// that did, and the process holding the port is only a proxy.
+func agentOf(snap snapshot, l ports.Listener) *ports.Agent {
+	if _, ok := snap.containers[l.Port]; ok || isContainerProxy(l.Command) {
+		return nil
+	}
+	return l.Agent
+}
+
+// agentLabel names an agent session for the AGENT column. Only an ended
+// session is marked, since that is the one worth noticing.
+func agentLabel(a *ports.Agent) string {
+	switch {
+	case a == nil:
+		return "-"
+	case a.State == ports.AgentEnded:
+		return a.Name + " (ended)"
+	default:
+		return a.Name
+	}
+}
+
+// orphanedRows returns the rows left behind by an agent session that ended.
+func orphanedRows(rows []row) []row {
+	var out []row
+	for _, r := range rows {
+		if r.Session != nil && r.Session.State == ports.AgentEnded {
+			out = append(out, r)
+		}
+	}
+	return out
 }
