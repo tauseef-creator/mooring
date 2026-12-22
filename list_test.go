@@ -10,12 +10,12 @@ import (
 
 func listFixture() []row {
 	return []row{
-		{Port: 3000, PID: "48213", User: "dev", Command: "npm run dev", Project: "shop-frontend",
+		{Port: 3000, PID: "48213", User: "dev", Command: "npm run dev", Project: "shop-frontend", Agent: "claude (ended)",
 			Uptime: "2h 14m", Address: "127.0.0.1"},
-		{Port: 4442, PID: "-", User: "root", Command: "docker: nascon-selenium-hub", Project: "~/Downloads/nascon-app-dev",
+		{Port: 4442, PID: "-", User: "root", Command: "docker: nascon-selenium-hub", Project: "~/Downloads/nascon-app-dev", Agent: "-",
 			Uptime: "225d 10h", Address: "0.0.0.0, ::"},
 		{Port: 26575, PID: "39932", User: "tauseefrazaq", Command: "exe --type=utility --utility-sub-type=node.mojom.NodeService",
-			Project: "~", Uptime: "1h 5m", Address: "127.0.0.1"},
+			Project: "~", Agent: "-", Uptime: "1h 5m", Address: "127.0.0.1"},
 	}
 }
 
@@ -55,16 +55,19 @@ func TestPrintTableUnlimited(t *testing.T) {
 
 func TestPrintTableFitsWidth(t *testing.T) {
 	natural := printLines(t, 0)
-	for _, width := range []int{120, 100, 80} {
+	for _, width := range []int{130, 100, 80} {
 		lines := printLines(t, width)
 		for _, l := range lines {
 			if w := ansi.StringWidth(l); w > width {
 				t.Errorf("width %d: line is %d wide: %q", width, w, l)
 			}
 		}
+		if !strings.Contains(lines[1], "claude (end") {
+			t.Errorf("width %d: cannot tell that the agent session ended: %q", width, lines[1])
+		}
 		// COMMAND gives up space before PROJECT does.
-		if width == 120 && !strings.Contains(strings.Join(lines, "\n"), "~/Downloads/nascon-app-dev") {
-			t.Errorf("width 120: PROJECT shrank although COMMAND could still give up space")
+		if width == 130 && !strings.Contains(strings.Join(lines, "\n"), "~/Downloads/nascon-app-dev") {
+			t.Errorf("width 130: PROJECT shrank although COMMAND could still give up space")
 		}
 		if width < ansi.StringWidth(natural[0]) && !strings.Contains(strings.Join(lines, "\n"), "…") {
 			t.Errorf("width %d: nothing was truncated", width)

@@ -18,6 +18,7 @@ The usual fix is `lsof -i :3000`, copying a PID, running `kill`, and hoping it w
 
 - **Projects, not just PIDs.** Each port is matched to its process, working directory and git repository, including the current branch.
 - **Containers by name.** Ports published by Docker or Podman show the container, its image and its Compose project, instead of an anonymous `docker-proxy`.
+- **AI agent sessions.** Servers started by Claude Code, Codex, Gemini CLI, Cursor or OpenCode show which agent started them. For Claude Code, Mooring also shows when the session has ended and left the server behind.
 - **Stops things safely.** Processes get SIGTERM, then SIGKILL only if they ignore it. Containers are stopped through their engine. Mooring re-checks each PID right before signaling, so a PID reused by another process is never hit.
 - **Interactive or scriptable.** Browse and filter in the terminal UI, or use `mooring list` and `mooring kill` in scripts.
 - **No dependencies.** A single static binary that reads `/proc` directly. No `lsof`, `ss` or root needed for your own processes.
@@ -61,10 +62,10 @@ Run `mooring` to browse listening ports. The view refreshes every 2 seconds, and
 
 ```
 $ mooring list
-PORT   PID     USER   COMMAND            PROJECT         UPTIME   ADDRESS
-3000   48213   dev    npm run dev        shop-frontend   2h 14m   127.0.0.1
-5432   -       root   docker: shop-db    shop-api        3d 4h    0.0.0.0, ::
-8000   52110   dev    python3 -m htt…    ~/Downloads     5m       0.0.0.0
+PORT  PID    USER  COMMAND          PROJECT        AGENT           UPTIME  ADDRESS
+3000  48213  dev   npm run dev      shop-frontend  claude (ended)  2h 14m  127.0.0.1
+5432  -      root  docker: shop-db  shop-api       -               3d 4h   0.0.0.0, ::
+8000  52110  dev   python3 -m htt…  ~/Downloads    codex           5m      0.0.0.0
 ```
 
 In a terminal, the table shrinks to fit the window. When piped, as in `mooring list | grep docker`, lines keep their full length. Running `mooring` with piped output prints this table too.
@@ -83,11 +84,28 @@ Processes that are still running after `-timeout` (default 10s, the same as `doc
 
 Mooring reads the kernel's socket tables in `/proc/net/tcp` and `/proc/net/tcp6`, then matches each listening socket to the process holding it through `/proc/<pid>/fd`. The project comes from the process's working directory and the nearest `.git`, whose `HEAD` is read directly, so git does not need to be installed. Container details come from the Docker Engine API over its Unix socket, which Podman also provides.
 
+### Agent sessions
+
+Coding agents set environment variables on the commands they run, and child processes inherit them. Mooring reads those variables from `/proc/<pid>/environ`, so it can still name the agent after a server is detached and its parent is gone. It keeps only the agent's name, session ID and PID.
+
+| Agent       | Detected from     | Knows when the session ended |
+|-------------|-------------------|------------------------------|
+| Claude Code | `CLAUDECODE`      | yes, when `CLAUDE_PID` is set |
+| Codex       | `CODEX_THREAD_ID` | no                           |
+| Gemini CLI  | `GEMINI_CLI`      | no                           |
+| Cursor      | `CURSOR_AGENT`    | no                           |
+| OpenCode    | `OPENCODE`        | no                           |
+| Others      | `AI_AGENT`        | no                           |
+
+"Ended" means the agent process that started the server has exited. Mooring says so only when it is certain. If the PID belongs to another PID namespace, or a second agent is involved, the state is unknown.
+
 ## Limitations
 
 - Linux only for now.
 - TCP listeners only; UDP ports are not shown.
 - Ports owned by other users' processes show as `-` unless you run Mooring with `sudo`.
+- Anything started from an agent inherits its variables. A terminal, editor or tmux server opened by an agent is attributed to that agent, along with everything you start inside it.
+- A Claude Code session that you resume runs as a new process, so servers from before the resume show as ended.
 - Container names need access to the engine's socket: for Docker, membership in the `docker` group. Rootless Podman needs its API socket enabled with `systemctl --user enable --now podman.socket`.
 
 ## Configuration

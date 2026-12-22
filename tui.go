@@ -14,6 +14,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/tauseef-creator/mooring/internal/ports"
 )
 
 // refreshInterval is how often the TUI rescans ports.
@@ -31,7 +33,7 @@ const (
 	footerLines = 2 // blank line and the help line
 	cellPadding = 2 // the table pads each cell with a space on both sides
 
-	detailsLines  = 6 // details panel: 4 lines of content plus its border
+	detailsLines  = 7 // details panel: 5 lines of content plus its border
 	panelChrome   = 4 // horizontal space the panel's border and padding take
 	minTableLines = 5 // hide the details panel rather than shrink the table below this
 )
@@ -400,6 +402,7 @@ func (m model) detailsView() string {
 		title,
 		dimStyle.Render("path    ") + cmp.Or(r.Dir, "-"),
 		dimStyle.Render("branch  ") + cmp.Or(r.Branch, "-"),
+		dimStyle.Render("agent   ") + agentDetails(r.Session),
 		dimStyle.Render("listen  ") + r.Listen,
 	}
 	clip := lipgloss.NewStyle().MaxWidth(m.width - panelChrome)
@@ -407,6 +410,18 @@ func (m model) detailsView() string {
 		lines[i] = clip.Render(l)
 	}
 	return panelStyle.Width(m.width).Render(strings.Join(lines, "\n"))
+}
+
+// agentDetails describes an agent session for the details panel.
+func agentDetails(a *ports.Agent) string {
+	if a == nil {
+		return "-"
+	}
+	s := a.Name + ", session"
+	if a.Session != "" {
+		s += " " + a.Session
+	}
+	return s + " (" + string(a.State) + ")"
 }
 
 // columns sizes each column to its widest cell. When the total is wider than

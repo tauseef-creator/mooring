@@ -149,6 +149,7 @@ func detailsModel(t *testing.T, width, height int, l ports.Listener, c *containe
 func TestDetailsPanel(t *testing.T) {
 	process := ports.Listener{
 		Port: 3000, PID: 4321, Command: "npm run dev", Cwd: "/shop/apps/web",
+		Agent: &ports.Agent{Name: "claude", Session: "s1", PID: 9, State: ports.AgentEnded},
 		Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("::1")},
 	}
 	hidden := ports.Listener{Port: 53, Addrs: []netip.Addr{netip.MustParseAddr("127.0.0.53")}}
@@ -165,13 +166,13 @@ func TestDetailsPanel(t *testing.T) {
 	}{
 		{"process", process, nil, []string{
 			"npm run dev", "(PID 4321, user", "path    /shop/apps/web",
-			"branch  main", "listen  127.0.0.1:3000, [::1]:3000",
+			"branch  main", "agent   claude, session s1 (ended)", "claude (ended)", "listen  127.0.0.1:3000, [::1]:3000",
 		}},
 		{"container", hidden, container, []string{
 			"docker container api", "(image api:dev, id 0123456789ab)", "path    /shop", "branch  main",
 		}},
 		{"hidden owner", hidden, nil, []string{
-			"Process of user", "run with sudo", "path    -", "branch  -", "listen  127.0.0.53:53",
+			"Process of user", "run with sudo", "path    -", "branch  -", "agent   -", "listen  127.0.0.53:53",
 		}},
 	}
 	for _, tt := range tests {

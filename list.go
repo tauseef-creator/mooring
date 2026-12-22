@@ -12,7 +12,7 @@ import (
 )
 
 // listGap is the space between columns in the plain table.
-const listGap = 3
+const listGap = 2
 
 // runList prints a table of listening ports.
 func runList() int {
