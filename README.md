@@ -53,6 +53,7 @@ Run `mooring` to browse listening ports. The view refreshes every 2 seconds, and
 | `enter` | keep the filter and go back to the table                   |
 | `esc`   | clear the filter, or quit when there is none               |
 | `k`     | stop the selected port, after a y/n prompt                 |
+| `x`     | stop every server left by an ended agent session, after a y/n prompt |
 | `o`     | open the port in your browser                              |
 | `c`     | copy the port's URL                                        |
 | `r`     | refresh now                                                |

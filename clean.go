@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/tauseef-creator/mooring/internal/ports"
 )
@@ -63,15 +64,7 @@ func runClean(args []string) int {
 		return 1
 	}
 
-	// Stop them together, so one that ignores SIGTERM does not delay the rest.
-	msgs := make([]string, len(targets))
-	errs := make([]error, len(targets))
-	var wg sync.WaitGroup
-	for i, t := range targets {
-		wg.Go(func() { msgs[i], errs[i] = t.stop(*timeout) })
-	}
-	wg.Wait()
-
+	msgs, errs := stopAll(targets, *timeout)
 	code := 0
 	for i := range targets {
 		if errs[i] != nil {
@@ -82,6 +75,19 @@ func runClean(args []string) int {
 		fmt.Println(msgs[i])
 	}
 	return code
+}
+
+// stopAll stops the targets together, so one that ignores SIGTERM does not
+// delay the rest. The results are in the order of targets.
+func stopAll(targets []target, timeout time.Duration) (msgs []string, errs []error) {
+	msgs = make([]string, len(targets))
+	errs = make([]error, len(targets))
+	var wg sync.WaitGroup
+	for i, t := range targets {
+		wg.Go(func() { msgs[i], errs[i] = t.stop(timeout) })
+	}
+	wg.Wait()
+	return msgs, errs
 }
 
 // orphanTargets returns the processes left behind by ended agent sessions,
