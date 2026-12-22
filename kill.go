@@ -131,12 +131,17 @@ func findTarget(snap snapshot, port uint16) (target, error) {
 			return target{}, fmt.Errorf("port %d is held by %q, a container port forwarder; mooring needs the engine API to stop the container (check docker group membership, DOCKER_HOST or CONTAINER_HOST)", port, truncate(l.Command, maxCommandWidth))
 		}
 		pids = append(pids, l.PID)
-		names = append(names, fmt.Sprintf("%q (PID %d)", truncate(l.Command, maxCommandWidth), l.PID))
+		names = append(names, describeProcess(l))
 	}
 	if len(pids) == 0 {
 		return target{}, fmt.Errorf("nothing is listening on port %d", port)
 	}
 	return target{port: port, what: strings.Join(names, ", "), pids: pids}, nil
+}
+
+// describeProcess names a process in prompts and messages.
+func describeProcess(l ports.Listener) string {
+	return fmt.Sprintf("%q (PID %d)", truncate(l.Command, maxCommandWidth), l.PID)
 }
 
 // isContainerProxy reports whether command is a known Docker/Podman port

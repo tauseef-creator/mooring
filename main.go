@@ -24,6 +24,7 @@ Usage:
   mooring                      browse ports interactively (prints a table when piped)
   mooring list [flags]         print a table of listening ports (see mooring list -h)
   mooring kill [flags] <port>  stop whatever is using a port (see mooring kill -h)
+  mooring clean [flags]        stop servers left behind by ended AI agent sessions
   mooring version              print the version
 
 Environment:
@@ -84,6 +85,8 @@ func run(args []string) int {
 		return runList(args[1:])
 	case "kill":
 		return runKill(args[1:])
+	case "clean":
+		return runClean(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
